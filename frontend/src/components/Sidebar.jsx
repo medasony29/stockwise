@@ -1,27 +1,50 @@
+import { useEffect, useState } from "react";
+import { DEFAULT_LOW_STOCK_THRESHOLD, normalizeThreshold } from "../utils/inventory";
 import {
   CloseIcon,
   DashboardIcon,
+  HistoryIcon,
   InventoryIcon,
   LogoIcon,
   ProductsIcon,
+  SlidersIcon,
 } from "./Icons";
 
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: DashboardIcon },
   { id: "products", label: "Products", icon: ProductsIcon },
   { id: "inventory", label: "Inventory", icon: InventoryIcon },
+  { id: "history", label: "Stock History", icon: HistoryIcon },
 ];
 
 export default function Sidebar({
   activePage,
   onNavigate,
   attentionCount,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
+  onThresholdChange,
   isOpen,
   onClose,
 }) {
+  const [draftThreshold, setDraftThreshold] = useState(
+    String(lowStockThreshold)
+  );
+
+  useEffect(() => {
+    setDraftThreshold(String(lowStockThreshold));
+  }, [lowStockThreshold]);
+
   const handleSelect = (pageId) => {
     onNavigate(pageId);
     onClose();
+  };
+
+  const commitThreshold = (nextVal) => {
+    const normalized = normalizeThreshold(nextVal);
+    setDraftThreshold(String(normalized));
+    if (onThresholdChange) {
+      onThresholdChange(normalized);
+    }
   };
 
   return (
@@ -88,8 +111,43 @@ export default function Sidebar({
 
         <div className="sidebar-footer">
           <div className="sidebar-meta-card">
-            <p className="sidebar-meta-title">Stock Threshold</p>
-            <p className="sidebar-meta-text">Low stock alert at ≤ 10 units</p>
+            <div className="sidebar-meta-header">
+              <span className="sidebar-meta-title-wrap">
+                <SlidersIcon className="icon-xs" />
+                <span className="sidebar-meta-title">Low-Stock Alert</span>
+              </span>
+              {lowStockThreshold !== DEFAULT_LOW_STOCK_THRESHOLD && (
+                <button
+                  type="button"
+                  className="threshold-reset-btn"
+                  onClick={() => commitThreshold(DEFAULT_LOW_STOCK_THRESHOLD)}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="threshold-control">
+              <span className="sidebar-meta-text">Alert at ≤</span>
+              <input
+                type="number"
+                min="1"
+                max="999"
+                step="1"
+                className="threshold-input"
+                value={draftThreshold}
+                onChange={(e) => {
+                  setDraftThreshold(e.target.value);
+                  const num = Number(e.target.value);
+                  if (Number.isInteger(num) && num >= 1 && num <= 999 && onThresholdChange) {
+                    onThresholdChange(num);
+                  }
+                }}
+                onBlur={() => commitThreshold(draftThreshold)}
+                aria-label="Low-stock threshold units"
+              />
+              <span className="sidebar-meta-text">units</span>
+            </div>
           </div>
         </div>
       </aside>

@@ -1,8 +1,13 @@
+import { DEFAULT_LOW_STOCK_THRESHOLD } from "../utils/inventory";
 import { EmptyState, LoadingState } from "./StateViews";
+
+const DONUT_RADIUS = 50;
+const DONUT_CIRCUMFERENCE = 2 * Math.PI * DONUT_RADIUS;
 
 export default function InventoryOverview({
   metrics,
   loading,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   onViewInventory,
 }) {
   const total = metrics.totalProducts;
@@ -11,16 +16,18 @@ export default function InventoryOverview({
     {
       key: "in_stock",
       label: "In Stock",
-      hint: "More than 10 units",
+      hint: `More than ${lowStockThreshold} units`,
       count: metrics.inStockCount,
       tone: "success",
+      color: "#16a34a",
     },
     {
       key: "low_stock",
       label: "Low Stock",
-      hint: "1 to 10 units",
+      hint: `1 to ${lowStockThreshold} units`,
       count: metrics.lowStockCount,
       tone: "warning",
+      color: "#f59e0b",
     },
     {
       key: "out_of_stock",
@@ -28,6 +35,7 @@ export default function InventoryOverview({
       hint: "0 units available",
       count: metrics.outOfStockCount,
       tone: "danger",
+      color: "#dc2626",
     },
   ];
 
@@ -36,13 +44,32 @@ export default function InventoryOverview({
     return Math.round((count / total) * 100);
   };
 
+  let accumulatedOffset = 0;
+  const donutArcs =
+    total > 0
+      ? segments
+          .filter((seg) => seg.count > 0)
+          .map((seg) => {
+            const length = (seg.count / total) * DONUT_CIRCUMFERENCE;
+            const arc = {
+              ...seg,
+              dashArray: `${length} ${DONUT_CIRCUMFERENCE - length}`,
+              dashOffset: -accumulatedOffset,
+            };
+            accumulatedOffset += length;
+            return arc;
+          })
+      : [];
+
   return (
     <section className="panel-card">
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Inventory Overview</h2>
           <p className="panel-subtitle">
-            Stock health distribution across all {total} products
+            Stock distribution across {total}{" "}
+            {total === 1 ? "product" : "products"} (threshold ≤{" "}
+            {lowStockThreshold})
           </p>
         </div>
         <button
@@ -62,24 +89,36 @@ export default function InventoryOverview({
           description="Stock health metrics will appear automatically once products are added."
         />
       ) : (
-        <div className="overview-body">
-          <div className="health-bar" aria-label="Stock health distribution bar">
-            {total === 0 ? (
-              <div className="health-bar-empty" />
-            ) : (
-              segments.map((seg) => {
-                const widthPct = (seg.count / total) * 100;
-                if (widthPct <= 0) return null;
-                return (
-                  <div
-                    key={seg.key}
-                    className={`health-segment health-${seg.tone}`}
-                    style={{ width: `${widthPct}%` }}
-                    title={`${seg.label}: ${seg.count} (${getPercent(seg.count)}%)`}
-                  />
-                );
-              })
-            )}
+        <div className="overview-chart-layout">
+          <div className="donut-wrap" aria-label="Stock distribution donut chart">
+            <svg viewBox="0 0 132 132" className="donut-svg" role="img">
+              <circle
+                cx="66"
+                cy="66"
+                r={DONUT_RADIUS}
+                fill="none"
+                stroke="#e2e8f0"
+                strokeWidth="16"
+              />
+              {donutArcs.map((arc) => (
+                <circle
+                  key={arc.key}
+                  cx="66"
+                  cy="66"
+                  r={DONUT_RADIUS}
+                  fill="none"
+                  stroke={arc.color}
+                  strokeWidth="16"
+                  strokeDasharray={arc.dashArray}
+                  strokeDashoffset={arc.dashOffset}
+                  transform="rotate(-90 66 66)"
+                />
+              ))}
+            </svg>
+            <div className="donut-center">
+              <span className="donut-center-value">{total}</span>
+              <span className="donut-center-label">Products</span>
+            </div>
           </div>
 
           <div className="overview-list">

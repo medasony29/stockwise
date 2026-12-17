@@ -4,6 +4,11 @@ const Product = require("../models/Product");
 const { extractProductPayload } = require("../controllers/productController");
 const { errorHandler } = require("../middleware/errorMiddleware");
 const { getAllowedOrigins, corsOptions } = require("../config/corsOptions");
+const { validateMovementPayload } = require("../controllers/stockMovementController");
+const {
+  buildMovementDocument,
+  isTransactionUnsupportedError,
+} = require("../utils/stockMovementHelper");
 
 const validProduct = {
   name: "Widget",
@@ -89,4 +94,74 @@ test("uses configured CORS origins and permits requests without an Origin header
   assert.equal(await checkOrigin("http://localhost:5173"), true);
   assert.equal(await checkOrigin("https://unlisted.example"), false);
   assert.equal(await checkOrigin(undefined), true);
+});
+
+test("validates stock movement payloads and requires positive integer quantity", () => {
+  const validId = "6b23c54bc2d888276d29be30";
+  const good = validateMovementPayload({
+    productId: validId,
+    movementType: "in",
+    quantity: 5,
+    note: "Restock delivery",
+  });
+  assert.deepEqual(good.errors, []);
+  assert.equal(good.payload.movementType, "IN");
+  assert.equal(good.payload.quantity, 5);
+
+  for (const qty of [0, -2, 1.5, " ", "abc", true]) {
+    const bad = validateMovementPayload({
+      productId: validId,
+      movementType: "OUT",
+      quantity: qty,
+    });
+    assert.notEqual(bad.errors.length, 0, `accepted movement quantity ${String(qty)}`);
+  }
+
+  const badId = validateMovementPayload({
+    productId: "not-valid",
+    movementType: "IN",
+    quantity: 2,
+  });
+  assert.notEqual(badId.errors.length, 0);
+});
+
+test("does not build movement records when quantity has not changed", () => {
+  const product = { _id: "6b23c54bc2d888276d29be30", name: "Wireless Mouse", sku: "WM001" };
+
+  assert.equal(
+    buildMovementDocument({ product, previousQuantity: 10, newQuantity: 10 }),
+    null
+  );
+
+  const addition = buildMovementDocument({
+    product,
+    previousQuantity: 10,
+    newQuantity: 18,
+    note: "Supplier restock",
+  });
+  assert.equal(addition.movementType, "IN");
+  assert.equal(addition.quantityChange, 8);
+
+  const reduction = buildMovementDocument({
+    product,
+    previousQuantity: 18,
+    newQuantity: 12,
+    note: "Order fulfillment",
+  });
+  assert.equal(reduction.movementType, "OUT");
+  assert.equal(reduction.quantityChange, 6);
+});
+
+test("detects standalone MongoDB transaction-unsupported errors including wrapped originalError", () => {
+  const wrapped = new Error(
+    "This MongoDB deployment does not support retryable writes. Please add retryWrites=false to your connection string."
+  );
+  wrapped.originalError = {
+    code: 20,
+    codeName: "IllegalOperation",
+    message: "Transaction numbers are only allowed on a replica set member or mongos",
+  };
+
+  assert.equal(isTransactionUnsupportedError(wrapped), true);
+  assert.equal(isTransactionUnsupportedError(new Error("Validation failed")), false);
 });

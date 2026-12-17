@@ -182,6 +182,52 @@
   color: #94a3b8;
 }
 
+.sidebar-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.sidebar-meta-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e2e8f0;
+}
+
+.threshold-reset-btn {
+  background: transparent;
+  border: none;
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.threshold-reset-btn:hover {
+  text-decoration: underline;
+}
+
+.threshold-control {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.threshold-input {
+  width: 56px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.65);
+  color: #ffffff;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .sidebar-backdrop {
   display: none;
 }
@@ -1318,6 +1364,149 @@ tbody tr:hover {
   font-weight: 600;
   color: var(--text-primary);
   background: var(--bg-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Donut Chart, Movement History & Numeric Alignment */
+.num-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.muted-cell {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.note-cell {
+  color: var(--text-secondary);
+  max-width: 260px;
+  white-space: normal;
+}
+
+.filter-select-sm {
+  min-width: 145px;
+}
+
+.toolbar-actions {
+  flex-wrap: wrap;
+}
+
+.overview-chart-layout {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 20px;
+}
+
+.donut-wrap {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 0 auto;
+}
+
+.donut-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-center-value {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.donut-center-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.movement-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.movement-in {
+  color: var(--success-text);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+.movement-out {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.delta-in {
+  color: var(--success-text);
+}
+
+.delta-out {
+  color: var(--danger-text);
+}
+
+.movement-type-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.type-option {
+  height: 40px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.type-option.active-in {
+  background: var(--success-bg);
+  border-color: #16a34a;
+  color: var(--success-text);
+}
+
+.type-option.active-out {
+  background: var(--danger-bg);
+  border-color: #dc2626;
+  color: var(--danger-text);
+}
+
+.movement-preview-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 13px;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
 }
 
 /* Responsive Breakpoints */
@@ -1372,19 +1561,22 @@ tbody tr:hover {
 @media (max-width: 600px) {
   .stats-grid,
   .inventory-summary-strip,
-  .form-row {
+  .form-row,
+  .overview-chart-layout {
     grid-template-columns: 1fr;
   }
 
   .search-input-wrap,
-  .filter-select {
+  .filter-select,
+  .inventory-search {
     max-width: none;
+    min-width: 0;
     width: 100%;
   }
 
   .toolbar-actions {
     width: 100%;
-    justify-content: space-between;
+    justify-content: flex-start;
   }
 
   .topbar-title {

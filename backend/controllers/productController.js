@@ -1,5 +1,10 @@
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const {
+  buildMovementDocument,
+  createMovementRecord,
+  runWithOptionalTransaction,
+} = require("../utils/stockMovementHelper");
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -103,7 +108,32 @@ const addProduct = async (req, res, next) => {
       });
     }
 
-    const product = await Product.create(payload);
+    const product = await runWithOptionalTransaction(async (session) => {
+      const created = session
+        ? (await Product.create([payload], { session }))[0]
+        : await Product.create(payload);
+
+      if (created.quantity > 0) {
+        const movementDoc = buildMovementDocument({
+          product: created,
+          previousQuantity: 0,
+          newQuantity: created.quantity,
+          note: "Initial stock on product creation",
+        });
+
+        try {
+          await createMovementRecord(movementDoc, session);
+        } catch (movementError) {
+          if (!session) {
+            await Product.findByIdAndDelete(created._id).catch(() => {});
+          }
+          throw movementError;
+        }
+      }
+
+      return created;
+    });
+
     return res.status(201).json(product);
   } catch (error) {
     return next(error);
@@ -154,9 +184,52 @@ const updateProduct = async (req, res, next) => {
       }
     }
 
-    const product = await Product.findByIdAndUpdate(id, payload, {
-      new: true,
-      runValidators: true,
+    const product = await runWithOptionalTransaction(async (session) => {
+      const existingQuery = Product.findById(id);
+      if (session) existingQuery.session(session);
+      const existing = await existingQuery.lean();
+
+      if (!existing) {
+        return null;
+      }
+
+      const options = session
+        ? { new: true, runValidators: true, session }
+        : { new: true, runValidators: true };
+
+      const updated = await Product.findByIdAndUpdate(id, payload, options);
+      if (!updated) {
+        return null;
+      }
+
+      if (updated.quantity !== existing.quantity) {
+        const movementDoc = buildMovementDocument({
+          product: updated,
+          previousQuantity: existing.quantity,
+          newQuantity: updated.quantity,
+          note:
+            updated.quantity > existing.quantity
+              ? "Stock increased via product update"
+              : "Stock reduced via product update",
+        });
+
+        try {
+          await createMovementRecord(movementDoc, session);
+        } catch (movementError) {
+          if (!session) {
+            await Product.findByIdAndUpdate(id, {
+              name: existing.name,
+              sku: existing.sku,
+              category: existing.category,
+              quantity: existing.quantity,
+              price: existing.price,
+            }).catch(() => {});
+          }
+          throw movementError;
+        }
+      }
+
+      return updated;
     });
 
     if (!product) {
@@ -177,7 +250,43 @@ const deleteProduct = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid product ID" });
     }
 
-    const product = await Product.findByIdAndDelete(id);
+    const product = await runWithOptionalTransaction(async (session) => {
+      const options = session ? { session } : {};
+      const deleted = await Product.findByIdAndDelete(id, options);
+
+      if (!deleted) {
+        return null;
+      }
+
+      if (deleted.quantity > 0) {
+        const movementDoc = buildMovementDocument({
+          product: deleted,
+          previousQuantity: deleted.quantity,
+          newQuantity: 0,
+          note: "Product deleted from catalog",
+        });
+
+        try {
+          await createMovementRecord(movementDoc, session);
+        } catch (movementError) {
+          if (!session) {
+            await Product.create({
+              _id: deleted._id,
+              name: deleted.name,
+              sku: deleted.sku,
+              category: deleted.category,
+              quantity: deleted.quantity,
+              price: deleted.price,
+              createdAt: deleted.createdAt,
+              updatedAt: deleted.updatedAt,
+            }).catch(() => {});
+          }
+          throw movementError;
+        }
+      }
+
+      return deleted;
+    });
 
     if (!product) {
       return res.status(404).json({ message: "Product not found" });

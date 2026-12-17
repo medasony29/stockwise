@@ -11,15 +11,26 @@ const BAR_COLORS = [
   "#64748b",
 ];
 
+function getMetricValue(cat, mode) {
+  if (mode === "quantity") return cat.quantity;
+  if (mode === "count") return cat.count;
+  return cat.value;
+}
+
 export default function CategoryChart({ categories = [], loading }) {
   const [metricMode, setMetricMode] = useState("value");
 
-  const sortedCategories = [...categories].sort((a, b) =>
-    metricMode === "value" ? b.value - a.value : b.quantity - a.quantity
+  const sortedCategories = [...categories].sort(
+    (a, b) => getMetricValue(b, metricMode) - getMetricValue(a, metricMode)
+  );
+
+  const totalMetric = sortedCategories.reduce(
+    (sum, item) => sum + getMetricValue(item, metricMode),
+    0
   );
 
   const maxMetric = sortedCategories.reduce((max, item) => {
-    const val = metricMode === "value" ? item.value : item.quantity;
+    const val = getMetricValue(item, metricMode);
     return val > max ? val : max;
   }, 0);
 
@@ -40,14 +51,21 @@ export default function CategoryChart({ categories = [], loading }) {
             className={`segmented-btn ${metricMode === "value" ? "active" : ""}`}
             onClick={() => setMetricMode("value")}
           >
-            By Value
+            Value
           </button>
           <button
             type="button"
             className={`segmented-btn ${metricMode === "quantity" ? "active" : ""}`}
             onClick={() => setMetricMode("quantity")}
           >
-            By Units
+            Units
+          </button>
+          <button
+            type="button"
+            className={`segmented-btn ${metricMode === "count" ? "active" : ""}`}
+            onClick={() => setMetricMode("count")}
+          >
+            Products
           </button>
         </div>
       </div>
@@ -62,10 +80,21 @@ export default function CategoryChart({ categories = [], loading }) {
       ) : (
         <div className="category-chart-list">
           {sortedCategories.map((cat, index) => {
-            const metricVal = metricMode === "value" ? cat.value : cat.quantity;
+            const metricVal = getMetricValue(cat, metricMode);
             const widthPct =
-              maxMetric > 0 ? Math.max((metricVal / maxMetric) * 100, 3) : 0;
+              maxMetric > 0 ? Math.max((metricVal / maxMetric) * 100, 4) : 0;
+            const sharePct =
+              totalMetric > 0 ? Math.round((metricVal / totalMetric) * 100) : 0;
             const color = BAR_COLORS[index % BAR_COLORS.length];
+
+            let formattedMetric = formatCurrency(cat.value);
+            if (metricMode === "quantity") {
+              formattedMetric = `${cat.quantity.toLocaleString("en-IN")} units`;
+            } else if (metricMode === "count") {
+              formattedMetric = `${cat.count} ${
+                cat.count === 1 ? "product" : "products"
+              }`;
+            }
 
             return (
               <div key={cat.name} className="category-bar-item">
@@ -77,14 +106,10 @@ export default function CategoryChart({ categories = [], loading }) {
                       aria-hidden="true"
                     />
                     <span className="category-name">{cat.name}</span>
-                    <span className="category-count-pill">
-                      {cat.count} {cat.count === 1 ? "item" : "items"}
-                    </span>
+                    <span className="category-count-pill">{sharePct}%</span>
                   </div>
                   <span className="category-metric-value">
-                    {metricMode === "value"
-                      ? formatCurrency(cat.value)
-                      : `${cat.quantity.toLocaleString("en-IN")} units`}
+                    {formattedMetric}
                   </span>
                 </div>
 

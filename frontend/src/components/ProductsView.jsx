@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
-import { formatCurrency } from "../utils/inventory";
+import { exportProductsToCsv } from "../utils/csvExport";
+import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
+  formatCurrency,
+  getStockStatus,
+} from "../utils/inventory";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   CloseIcon,
+  DownloadIcon,
   EditIcon,
   PlusIcon,
   SearchIcon,
@@ -15,12 +21,16 @@ import StatusBadge from "./StatusBadge";
 export default function ProductsView({
   products,
   loading,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   onCreateProduct,
   onUpdateProduct,
   onDeleteProduct,
+  onNotify,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("newest");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState("add");
@@ -43,23 +53,43 @@ export default function ProductsView({
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return products.filter((product) => {
+    const list = products.filter((product) => {
       const matchesCategory =
         selectedCategory === "All" ||
         product.category?.trim().toLowerCase() ===
           selectedCategory.toLowerCase();
-
       if (!matchesCategory) return false;
-      if (!query) return true;
 
+      if (statusFilter !== "all") {
+        const status = getStockStatus(product.quantity, lowStockThreshold);
+        if (status.key !== statusFilter) return false;
+      }
+
+      if (!query) return true;
       const nameMatch = product.name?.toLowerCase().includes(query);
       const skuMatch = product.sku?.toLowerCase().includes(query);
       return nameMatch || skuMatch;
     });
-  }, [products, searchQuery, selectedCategory]);
+
+    const sorted = [...list];
+    if (sortBy === "name_asc") {
+      sorted.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortBy === "qty_asc") {
+      sorted.sort((a, b) => a.quantity - b.quantity);
+    } else if (sortBy === "qty_desc") {
+      sorted.sort((a, b) => b.quantity - a.quantity);
+    } else if (sortBy === "value_desc") {
+      sorted.sort(
+        (a, b) => b.quantity * b.price - a.quantity * a.price
+      );
+    }
+    return sorted;
+  }, [products, searchQuery, selectedCategory, statusFilter, sortBy, lowStockThreshold]);
 
   const hasActiveFilters =
-    searchQuery.trim().length > 0 || selectedCategory !== "All";
+    searchQuery.trim().length > 0 ||
+    selectedCategory !== "All" ||
+    statusFilter !== "all";
 
   const openAddModal = () => {
     setModalMode("add");
@@ -109,9 +139,23 @@ export default function ProductsView({
     }
   };
 
+  const handleExportCsv = () => {
+    if (filteredProducts.length === 0) return;
+    const filename = exportProductsToCsv(filteredProducts, lowStockThreshold);
+    if (onNotify) {
+      onNotify(
+        `Exported ${filteredProducts.length} ${
+          filteredProducts.length === 1 ? "product" : "products"
+        } to ${filename}.`,
+        "success"
+      );
+    }
+  };
+
   const clearFilters = () => {
     setSearchQuery("");
     setSelectedCategory("All");
+    setStatusFilter("all");
   };
 
   return (
@@ -154,12 +198,47 @@ export default function ProductsView({
                 </option>
               ))}
             </select>
+
+            <select
+              className="filter-select filter-select-sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by stock status"
+            >
+              <option value="all">All Statuses</option>
+              <option value="in_stock">In Stock</option>
+              <option value="low_stock">Low Stock (≤ {lowStockThreshold})</option>
+              <option value="out_of_stock">Out of Stock</option>
+            </select>
+
+            <select
+              className="filter-select filter-select-sm"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sort products"
+            >
+              <option value="newest">Newest First</option>
+              <option value="name_asc">Name (A–Z)</option>
+              <option value="qty_asc">Stock: Low to High</option>
+              <option value="qty_desc">Stock: High to Low</option>
+              <option value="value_desc">Value: High to Low</option>
+            </select>
           </div>
 
           <div className="toolbar-actions">
             <span className="result-count">
               Showing {filteredProducts.length} of {products.length}
             </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExportCsv}
+              disabled={filteredProducts.length === 0}
+              title="Export currently filtered products to CSV"
+            >
+              <DownloadIcon className="icon-xs" />
+              <span>Export CSV</span>
+            </button>
             <button
               type="button"
               className="btn btn-primary"
@@ -191,7 +270,7 @@ export default function ProductsView({
         ) : filteredProducts.length === 0 ? (
           <EmptyState
             title="No matching products"
-            description="Try a different name, SKU, or category filter."
+            description="Try a different name, SKU, category, or stock status filter."
             action={
               hasActiveFilters && (
                 <button
@@ -231,11 +310,14 @@ export default function ProductsView({
                         <span className="sku-code">{product.sku}</span>
                       </td>
                       <td>{product.category}</td>
-                      <td>{product.quantity}</td>
-                      <td>{formatCurrency(product.price)}</td>
-                      <td>{formatCurrency(totalValue)}</td>
+                      <td className="num-cell">{product.quantity}</td>
+                      <td className="num-cell">{formatCurrency(product.price)}</td>
+                      <td className="num-cell">{formatCurrency(totalValue)}</td>
                       <td>
-                        <StatusBadge quantity={product.quantity} />
+                        <StatusBadge
+                          quantity={product.quantity}
+                          threshold={lowStockThreshold}
+                        />
                       </td>
                       <td className="td-actions">
                         <div className="row-actions">
@@ -284,7 +366,7 @@ export default function ProductsView({
         title="Delete Product"
         message={
           deleteTarget
-            ? `Are you sure you want to delete "${deleteTarget.name}" (SKU: ${deleteTarget.sku})? This will permanently remove it from MongoDB.`
+            ? `Are you sure you want to delete "${deleteTarget.name}" (SKU: ${deleteTarget.sku})? Historical stock movement logs will be preserved.`
             : ""
         }
         confirmLabel="Delete Product"

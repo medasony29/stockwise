@@ -1,25 +1,36 @@
 import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
+  formatCurrency,
+  formatDateTime,
+} from "../utils/inventory";
+import CategoryChart from "./CategoryChart";
+import {
   AlertIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
   CurrencyIcon,
   LayersIcon,
   ProductsIcon,
 } from "./Icons";
-import CategoryChart from "./CategoryChart";
 import InventoryOverview from "./InventoryOverview";
 import StatCard from "./StatCard";
 import { EmptyState, LoadingState } from "./StateViews";
 import StatusBadge from "./StatusBadge";
-import { formatCurrency, LOW_STOCK_THRESHOLD } from "../utils/inventory";
 
 const RECENT_LIMIT = 6;
+const RECENT_MOVEMENTS_LIMIT = 5;
 
 export default function DashboardView({
   products,
+  movements = [],
   metrics,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   loading,
+  movementsLoading,
   onNavigate,
 }) {
   const recentProducts = products.slice(0, RECENT_LIMIT);
+  const recentMovements = movements.slice(0, RECENT_MOVEMENTS_LIMIT);
 
   return (
     <div className="dashboard-stack">
@@ -50,7 +61,7 @@ export default function DashboardView({
         <StatCard
           label="Low-Stock Products"
           value={metrics.lowStockCount}
-          hint={`Quantity ≤ ${LOW_STOCK_THRESHOLD} units · ${metrics.outOfStockCount} out of stock`}
+          hint={`Quantity ≤ ${lowStockThreshold} units · ${metrics.outOfStockCount} out of stock`}
           icon={AlertIcon}
           tone="amber"
         />
@@ -60,6 +71,7 @@ export default function DashboardView({
         <InventoryOverview
           metrics={metrics}
           loading={loading}
+          lowStockThreshold={lowStockThreshold}
           onViewInventory={() => onNavigate("inventory")}
         />
         <CategoryChart categories={metrics.categories} loading={loading} />
@@ -122,19 +134,104 @@ export default function DashboardView({
                       <span className="sku-code">{product.sku}</span>
                     </td>
                     <td>{product.category}</td>
-                    <td>{product.quantity}</td>
-                    <td>{formatCurrency(product.price)}</td>
-                    <td>
+                    <td className="num-cell">{product.quantity}</td>
+                    <td className="num-cell">{formatCurrency(product.price)}</td>
+                    <td className="num-cell">
                       {formatCurrency(
                         (Number(product.quantity) || 0) *
                           (Number(product.price) || 0)
                       )}
                     </td>
                     <td>
-                      <StatusBadge quantity={product.quantity} />
+                      <StatusBadge
+                        quantity={product.quantity}
+                        threshold={lowStockThreshold}
+                      />
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel-card">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Recent Stock Movements</h2>
+            <p className="panel-subtitle">
+              Latest stock additions and reductions logged in MongoDB
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => onNavigate("history")}
+          >
+            View All History
+          </button>
+        </div>
+
+        {movementsLoading && recentMovements.length === 0 ? (
+          <LoadingState message="Loading stock movements..." />
+        ) : recentMovements.length === 0 ? (
+          <EmptyState
+            title="No stock movements recorded yet"
+            description="Stock additions and reductions will appear here as inventory changes."
+          />
+        ) : (
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Product</th>
+                  <th>SKU</th>
+                  <th>Movement</th>
+                  <th>Qty Change</th>
+                  <th>Stock Level</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentMovements.map((mov) => {
+                  const isAddition = mov.movementType === "IN";
+                  return (
+                    <tr key={mov._id}>
+                      <td className="muted-cell">
+                        {formatDateTime(mov.createdAt)}
+                      </td>
+                      <td className="cell-strong">{mov.productName}</td>
+                      <td>
+                        <span className="sku-code">{mov.sku}</span>
+                      </td>
+                      <td>
+                        <span
+                          className={`movement-badge ${
+                            isAddition ? "movement-in" : "movement-out"
+                          }`}
+                        >
+                          {isAddition ? (
+                            <ArrowUpIcon className="icon-xs" />
+                          ) : (
+                            <ArrowDownIcon className="icon-xs" />
+                          )}
+                          <span>{isAddition ? "Stock In" : "Stock Out"}</span>
+                        </span>
+                      </td>
+                      <td
+                        className={`num-cell cell-strong ${
+                          isAddition ? "delta-in" : "delta-out"
+                        }`}
+                      >
+                        {isAddition ? `+${mov.quantityChange}` : `−${mov.quantityChange}`}
+                      </td>
+                      <td className="num-cell">
+                        {mov.previousQuantity} → {mov.newQuantity}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
+import { exportProductsToCsv } from "../utils/csvExport";
 import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
   formatCurrency,
   getStockStatus,
-  LOW_STOCK_THRESHOLD,
 } from "../utils/inventory";
-import { CloseIcon, SearchIcon } from "./Icons";
+import { CloseIcon, DownloadIcon, PlusIcon, SearchIcon } from "./Icons";
 import { EmptyState, LoadingState } from "./StateViews";
 import StatusBadge from "./StatusBadge";
+import StockMovementModal from "./StockMovementModal";
 
 function QuickStockControl({ product, isUpdating, onSaveQuantity }) {
   const [draft, setDraft] = useState(String(product.quantity));
@@ -87,11 +89,19 @@ export default function InventoryView({
   products,
   metrics,
   loading,
+  lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   onAdjustStock,
+  onRecordMovement,
+  onNotify,
 }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
+
+  const [movementModalOpen, setMovementModalOpen] = useState(false);
+  const [movementProduct, setMovementProduct] = useState(null);
+  const [recordingMovement, setRecordingMovement] = useState(false);
+  const [movementError, setMovementError] = useState("");
 
   const filterTabs = [
     { id: "all", label: "All Items", count: metrics.totalProducts },
@@ -108,7 +118,7 @@ export default function InventoryView({
     const query = searchQuery.trim().toLowerCase();
 
     return products.filter((product) => {
-      const status = getStockStatus(product.quantity);
+      const status = getStockStatus(product.quantity, lowStockThreshold);
       if (statusFilter !== "all" && status.key !== statusFilter) {
         return false;
       }
@@ -120,7 +130,7 @@ export default function InventoryView({
         product.category?.toLowerCase().includes(query)
       );
     });
-  }, [products, statusFilter, searchQuery]);
+  }, [products, statusFilter, searchQuery, lowStockThreshold]);
 
   const handleSaveQuantity = async (product, nextQuantity) => {
     setUpdatingId(product._id);
@@ -131,16 +141,54 @@ export default function InventoryView({
     }
   };
 
+  const openMovementModal = (product = null) => {
+    setMovementProduct(product);
+    setMovementError("");
+    setMovementModalOpen(true);
+  };
+
+  const handleMovementSubmit = async (payload) => {
+    setRecordingMovement(true);
+    setMovementError("");
+    try {
+      await onRecordMovement(payload);
+      setMovementModalOpen(false);
+    } catch (err) {
+      setMovementError(err.message || "Unable to record stock movement.");
+    } finally {
+      setRecordingMovement(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    if (filteredProducts.length === 0) return;
+    const filename = exportProductsToCsv(
+      filteredProducts,
+      lowStockThreshold,
+      "stockwise-stock-levels"
+    );
+    if (onNotify) {
+      onNotify(
+        `Exported ${filteredProducts.length} ${
+          filteredProducts.length === 1 ? "item" : "items"
+        } to ${filename}.`,
+        "success"
+      );
+    }
+  };
+
   return (
     <div className="view-stack">
       <section className="inventory-summary-strip">
         <div className="summary-pill summary-pill-success">
-          <span className="summary-pill-label">In Stock (&gt; {LOW_STOCK_THRESHOLD})</span>
+          <span className="summary-pill-label">
+            In Stock (&gt; {lowStockThreshold})
+          </span>
           <strong className="summary-pill-value">{metrics.inStockCount}</strong>
         </div>
         <div className="summary-pill summary-pill-warning">
           <span className="summary-pill-label">
-            Low Stock (1–{LOW_STOCK_THRESHOLD})
+            Low Stock (1–{lowStockThreshold})
           </span>
           <strong className="summary-pill-value">{metrics.lowStockCount}</strong>
         </div>
@@ -170,26 +218,49 @@ export default function InventoryView({
             ))}
           </div>
 
-          <div className="search-input-wrap inventory-search">
-            <SearchIcon className="icon-xs search-icon" />
-            <input
-              type="text"
-              className="search-input"
-              placeholder="Search name, SKU, or category..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search inventory items"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear search"
-              >
-                <CloseIcon className="icon-xs" />
-              </button>
-            )}
+          <div className="toolbar-actions">
+            <div className="search-input-wrap inventory-search">
+              <SearchIcon className="icon-xs search-icon" />
+              <input
+                type="text"
+                className="search-input"
+                placeholder="Search name, SKU, or category..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search inventory items"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                >
+                  <CloseIcon className="icon-xs" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleExportCsv}
+              disabled={filteredProducts.length === 0}
+              title="Export filtered inventory to CSV"
+            >
+              <DownloadIcon className="icon-xs" />
+              <span>Export CSV</span>
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openMovementModal(null)}
+              disabled={products.length === 0}
+            >
+              <PlusIcon className="icon-xs" />
+              <span>Record Movement</span>
+            </button>
           </div>
         </div>
 
@@ -228,12 +299,16 @@ export default function InventoryView({
                   <th>Available Stock</th>
                   <th>Stock Value</th>
                   <th>Status</th>
-                  <th>Quick Stock Adjust</th>
+                  <th>Quick Adjust</th>
+                  <th className="th-actions">Movement</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredProducts.map((product) => {
-                  const status = getStockStatus(product.quantity);
+                  const status = getStockStatus(
+                    product.quantity,
+                    lowStockThreshold
+                  );
                   const rowHighlight =
                     status.key === "out_of_stock"
                       ? "row-out-of-stock"
@@ -251,14 +326,17 @@ export default function InventoryView({
                         <span className="sku-code">{product.sku}</span>
                       </td>
                       <td>{product.category}</td>
-                      <td>
+                      <td className="num-cell">
                         <span className="stock-qty-text">
                           {product.quantity} units
                         </span>
                       </td>
-                      <td>{formatCurrency(stockValue)}</td>
+                      <td className="num-cell">{formatCurrency(stockValue)}</td>
                       <td>
-                        <StatusBadge quantity={product.quantity} />
+                        <StatusBadge
+                          quantity={product.quantity}
+                          threshold={lowStockThreshold}
+                        />
                       </td>
                       <td>
                         <QuickStockControl
@@ -266,6 +344,15 @@ export default function InventoryView({
                           isUpdating={updatingId === product._id}
                           onSaveQuantity={handleSaveQuantity}
                         />
+                      </td>
+                      <td className="td-actions">
+                        <button
+                          type="button"
+                          className="action-btn action-edit"
+                          onClick={() => openMovementModal(product)}
+                        >
+                          <span>Adjust</span>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -275,6 +362,21 @@ export default function InventoryView({
           </div>
         )}
       </section>
+
+      <StockMovementModal
+        isOpen={movementModalOpen}
+        products={products}
+        initialProduct={movementProduct}
+        isSubmitting={recordingMovement}
+        serverError={movementError}
+        onClose={() => {
+          if (!recordingMovement) {
+            setMovementModalOpen(false);
+            setMovementError("");
+          }
+        }}
+        onSubmit={handleMovementSubmit}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ require("dotenv").config();
 const { corsOptions } = require("./config/corsOptions");
 const connectDB = require("./config/db");
 const productRoutes = require("./routes/productRoutes");
+const stockMovementRoutes = require("./routes/stockMovementRoutes");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 
 const app = express();
@@ -17,6 +18,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api/products", productRoutes);
+app.use("/api/movements", stockMovementRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

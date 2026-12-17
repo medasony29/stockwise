@@ -3,15 +3,19 @@ import { MenuIcon, RefreshIcon } from "./Icons";
 const PAGE_META = {
   dashboard: {
     title: "Dashboard",
-    subtitle: "Overview of your inventory health, stock value, and recent products.",
+    subtitle: "Live overview of inventory health, stock value, and recent activity.",
   },
   products: {
     title: "Products Management",
-    subtitle: "Create, edit, search, filter, and manage your product catalog.",
+    subtitle: "Create, edit, search, filter, and export your product catalog.",
   },
   inventory: {
     title: "Inventory Management",
-    subtitle: "Monitor stock availability, low-stock warnings, and out-of-stock items.",
+    subtitle: "Monitor stock availability, low-stock warnings, and record adjustments.",
+  },
+  history: {
+    title: "Stock Movement History",
+    subtitle: "Audit trail of stock additions, reductions, and catalog changes.",
   },
 };
 
@@ -46,7 +50,7 @@ export default function Topbar({
           className="btn btn-secondary btn-sm"
           onClick={onRefresh}
           disabled={isRefreshing}
-          title="Refresh inventory data"
+          title="Sync products and movements from MongoDB"
         >
           <RefreshIcon className={`icon-xs ${isRefreshing ? "spin" : ""}`} />
           <span>{isRefreshing ? "Syncing..." : "Refresh"}</span>
