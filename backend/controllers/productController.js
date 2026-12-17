@@ -11,10 +11,18 @@ const validateRequiredText = (value, label) => {
 };
 
 const parseNonNegativeNumber = (value, label, { integerOnly = false } = {}) => {
-  if (value === undefined || value === null || value === "") {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && value.trim() === "")
+  ) {
     return { error: `${label} is required` };
   }
-  if (typeof value === "boolean") {
+  if (
+    typeof value !== "number" &&
+    (typeof value !== "string" ||
+      !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))
+  ) {
     return { error: `${label} must be a valid number` };
   }
 
@@ -29,11 +37,7 @@ const parseNonNegativeNumber = (value, label, { integerOnly = false } = {}) => {
   return { value: num };
 };
 
-/**
- * Validates and allowlists product payload fields.
- * In partial mode (for updates), only fields present in body are validated.
- */
-const extractProductPayload = (body, { partial = false } = {}) => {
+const extractProductPayload = (body) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { errors: ["Request body must be a JSON object"] };
   }
@@ -48,14 +52,12 @@ const extractProductPayload = (body, { partial = false } = {}) => {
   ];
 
   for (const { key, label } of textFields) {
-    const isPresent = Object.prototype.hasOwnProperty.call(body, key);
-    if (!partial || isPresent) {
-      const error = validateRequiredText(body[key], label);
-      if (error) {
-        errors.push(error);
-      } else {
-        payload[key] = body[key].trim();
-      }
+    const error = validateRequiredText(body[key], label);
+    if (error) {
+      errors.push(error);
+    } else {
+      const text = body[key].trim();
+      payload[key] = key === "sku" ? text.toUpperCase() : text;
     }
   }
 
@@ -65,19 +67,12 @@ const extractProductPayload = (body, { partial = false } = {}) => {
   ];
 
   for (const { key, label, integerOnly } of numericFields) {
-    const isPresent = Object.prototype.hasOwnProperty.call(body, key);
-    if (!partial || isPresent) {
-      const result = parseNonNegativeNumber(body[key], label, { integerOnly });
-      if (result.error) {
-        errors.push(result.error);
-      } else {
-        payload[key] = result.value;
-      }
+    const result = parseNonNegativeNumber(body[key], label, { integerOnly });
+    if (result.error) {
+      errors.push(result.error);
+    } else {
+      payload[key] = result.value;
     }
-  }
-
-  if (partial && errors.length === 0 && Object.keys(payload).length === 0) {
-    errors.push("Provide at least one valid product field to update");
   }
 
   return { payload, errors };
@@ -145,7 +140,7 @@ const updateProduct = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid product ID" });
     }
 
-    const { payload, errors } = extractProductPayload(req.body, { partial: true });
+    const { payload, errors } = extractProductPayload(req.body);
     if (errors.length > 0) {
       return res.status(400).json({ message: errors[0], errors });
     }
@@ -199,4 +194,5 @@ module.exports = {
   getProducts,
   updateProduct,
   deleteProduct,
+  extractProductPayload,
 };

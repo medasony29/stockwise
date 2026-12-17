@@ -12,6 +12,7 @@ const productSchema = new mongoose.Schema(
       required: true,
       unique: true,
       trim: true,
+      set: (value) => (typeof value === "string" ? value.trim().toUpperCase() : value),
     },
     category: {
       type: String,
